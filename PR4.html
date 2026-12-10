@@ -1,0 +1,312 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ис кассового обслуживания банка</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 20px;
+            background: #fff;
+            color: #000;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #000;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 20px;
+        }
+
+        h2 {
+            margin-top: 0;
+            font-size: 16px;
+            border-bottom: 1px solid #000;
+            padding-bottom: 5px;
+        }
+
+        main {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .card {
+            border: 1px solid #000;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+
+        .monitor-grid {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+            .form-group label {
+                display: block;
+                margin-bottom: 5px;
+                font-weight: bold;
+            }
+
+            .form-group input {
+                width: 100%;
+                padding: 5px;
+                border: 1px solid #000;
+            }
+
+        button {
+            background: #000;
+            color: #fff;
+            border: none;
+            padding: 8px 15px;
+            cursor: pointer;
+        }
+
+            button:hover {
+                background: #333;
+            }
+
+        .hint,
+        .empty-text {
+            font-size: 12px;
+            color: #666;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th,
+        td {
+            border: 1px solid #000;
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background: #eee;
+        }
+
+        .queue-item {
+            border: 1px solid #000;
+            padding: 10px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>банковская ис: кассовый узел обслуживания</h1>
+        <div>
+            <label for="role-view">панель сотрудника: </label>
+            <select id="role-view" onchange="switchView()">
+                <option value="cashier">кассир</option>
+                <option value="senior_cashier">старший кассир</option>
+            </select>
+        </div>
+    </header>
+
+    <main>
+        <section class="card">
+            <h2>операционный мониторинг</h2>
+            <div class="monitor-grid">
+                <div>статус смены: <strong id="shift-status">закрыта</strong></div>
+                <div>доступно в кассе: <strong id="cash-balance">500 000</strong> руб.</div>
+                <div>установленный лимит кассы: <strong>1 000 000</strong> руб.</div>
+            </div>
+        </section>
+
+        <section class="card target-block" id="senior-block">
+            <h2>управление транзакциями и кассовой дисциплиной</h2>
+
+            <h3>открытие операционного дня</h3>
+            <p class="hint">разблокирует кассу для ввода новых документов.</p>
+            <button onclick="executeShiftOpening()">выполнить открытие смены</button>
+
+            <h3>запросы на подтверждение крупных операций (>50 000 руб.)</h3>
+            <div id="verification-queue">
+                <p class="empty-text">очередь запросов пуста.</p>
+            </div>
+
+            <h3>сверка итогов и завершение операционного дня</h3>
+            <p class="hint">блокирует кассу для ввода новых документов и передает проводки в абс.</p>
+            <button onclick="executeShiftClosing()">выполнить закрытие смены</button>
+        </section>
+
+        <section class="card target-block" id="cashier-block">
+            <h2>оформление выдачи наличных</h2>
+            <form id="rko-form" onsubmit="processCashOut(event)">
+                <div class="form-group">
+                    <label for="client-name">фио клиента:</label>
+                    <input type="text" id="client-name" required placeholder="например: иванов иван иванович">
+                </div>
+                <div class="form-group">
+                    <label for="account-num">номер счета клиента:</label>
+                    <input type="text" id="account-num" required placeholder="ХХХVVZZZSYYYYUUUUUUU" maxlength="20">
+                </div>
+                <div class="form-group">
+                    <label for="cash-amount">сумма к выдаче (руб.):</label>
+                    <input type="number" id="cash-amount" required placeholder="введите сумму">
+                </div>
+                <p class="hint">*операции свыше 50 000 руб. автоматически блокируются до подтверждения старшим кассиром.</p>
+                <button type="submit">сформировать и провести ордер</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>реестр кассовых документов</h2>
+            <table id="log-table">
+                <thead>
+                    <tr>
+                        <th>ордер</th>
+                        <th>счет клиента</th>
+                        <th>получатель</th>
+                        <th>сумма</th>
+                        <th>сверка документа</th>
+                        <th>действие</th>
+                    </tr>
+                </thead>
+                <tbody id="db-records">
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+    <script>
+        if (!localStorage.getItem('vault_cash')) {
+            localStorage.setItem('vault_cash', '500000');
+            localStorage.setItem('rko_orders', '[]');
+            localStorage.setItem('working_day_status', 'закрыта');
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            refreshAppView();
+            switchView();
+        });
+
+        function switchView() {
+            const view = document.getElementById('role-view').value;
+            document.querySelectorAll('.target-block').forEach(el => el.style.display = 'none');
+            document.getElementById(view === 'cashier' ? 'cashier-block' : 'senior-block').style.display = 'block';
+        }
+
+        function refreshAppView() {
+            const orders = JSON.parse(localStorage.getItem('rko_orders'));
+            const cash = localStorage.getItem('vault_cash');
+            const status = localStorage.getItem('working_day_status');
+
+            document.getElementById('cash-balance').innerText = cash;
+            document.getElementById('shift-status').innerText = status;
+
+            const tbody = document.getElementById('db-records');
+            tbody.innerHTML = '';
+            orders.forEach(ord => {
+                tbody.innerHTML += `<tr>
+                    <td>${ord.id}</td><td>${ord.account}</td><td>${ord.client}</td><td>${ord.amount} руб.</td><td>${ord.status}</td>
+                    <td>${ord.status === 'проведен' ? `<button onclick="alert('печать ордера \${ord.id}')">печать</button>` : '-'}</td>
+                </tr>`;
+            });
+
+            const queue = document.getElementById('verification-queue');
+            const pending = orders.filter(o => o.status === 'ожидает подтверждения');
+            queue.innerHTML = pending.length ? '' : '<p class="empty-text">очередь запросов пуста.</p>';
+            pending.forEach(ord => {
+                queue.innerHTML += `<div class="queue-item">
+                    ${ord.id}: ${ord.client} (${ord.amount} руб.)
+                    <button onclick="signOrder('${ord.id}', true)">утвердить</button>
+                    <button onclick="signOrder('${ord.id}', false)">отклонить</button>
+                </div>`;
+            });
+        }
+
+        function executeShiftOpening() {
+            if (confirm("открыть смену и разблокировать кассу?")) {
+                localStorage.setItem('working_day_status', 'открыта');
+                refreshAppView();
+            }
+        }
+
+        function processCashOut(event) {
+            event.preventDefault();
+
+            if (localStorage.getItem('working_day_status') === 'закрыта') {
+                alert("смена закрыта! откройте смену.");
+                return;
+            }
+
+            const client = document.getElementById('client-name').value;
+            const account = document.getElementById('account-num').value;
+            const amount = parseInt(document.getElementById('cash-amount').value);
+            const cash = parseInt(localStorage.getItem('vault_cash'));
+
+            if (amount > cash) {
+                alert("в кассе нет столько денег!");
+                saveOrder(account, client, amount, 'отклонено (нет средств)');
+            }
+            else if (amount > 50000) {
+                alert("сумма большая! отправлено старшему кассиру на утверждение.");
+                saveOrder(account, client, amount, 'ожидает подтверждения');
+            }
+            else {
+                localStorage.setItem('vault_cash', cash - amount);
+                saveOrder(account, client, amount, 'проведен');
+                alert("успешно проведено!");
+            }
+
+            document.getElementById('rko-form').reset();
+            refreshAppView();
+        }
+
+        function saveOrder(account, client, amount, status) {
+            const orders = JSON.parse(localStorage.getItem('rko_orders'));
+            orders.push({ id: "РКО-" + (orders.length + 1), account, client, amount, status });
+            localStorage.setItem('rko_orders', JSON.stringify(orders));
+        }
+
+        function signOrder(id, isOk) {
+            const orders = JSON.parse(localStorage.getItem('rko_orders'));
+            const cash = parseInt(localStorage.getItem('vault_cash'));
+            const ord = orders.find(o => o.id === id);
+
+            if (isOk) {
+                if (ord.amount > cash) {
+                    ord.status = 'отклонено (нет средств)';
+                    alert("в кассе нет столько денег!");
+                } else {
+                    ord.status = 'проведен';
+                    localStorage.setItem('vault_cash', cash - ord.amount);
+                    alert("операция подтверждена и проведена!");
+                }
+            } else {
+                ord.status = 'отклонено старшим кассиром';
+                alert("операция отклонена.");
+            }
+            localStorage.setItem('rko_orders', JSON.stringify(orders));
+            refreshAppView();
+        }
+
+        function executeShiftClosing() {
+            if (confirm("закрыть смену и заблокировать кассу?")) {
+                localStorage.setItem('working_day_status', 'закрыта');
+                refreshAppView();
+            }
+        }
+    </script>
+</body>
+</html>
