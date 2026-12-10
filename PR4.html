@@ -164,6 +164,10 @@
                     <label for="cash-amount">сумма к выдаче (руб.):</label>
                     <input type="number" id="cash-amount" required placeholder="введите сумму">
                 </div>
+                <div class="form-group">
+                    <label for="client-phone">телефон клиента (для смс):</label>
+                    <input type="tel" id="client-phone" required placeholder="+7 (999) 123-45-67">
+                </div>
                 <p class="hint">*операции свыше 50 000 руб. автоматически блокируются до подтверждения старшим кассиром.</p>
                 <button type="submit">сформировать и провести ордер</button>
             </form>
@@ -189,124 +193,124 @@
     </main>
 
     <script>
-        if (!localStorage.getItem('vault_cash')) {
-            localStorage.setItem('vault_cash', '500000');
-            localStorage.setItem('rko_orders', '[]');
-            localStorage.setItem('working_day_status', 'закрыта');
-        }
-
-        document.addEventListener("DOMContentLoaded", () => {
-            refreshAppView();
-            switchView();
-        });
-
-        function switchView() {
-            const view = document.getElementById('role-view').value;
-            document.querySelectorAll('.target-block').forEach(el => el.style.display = 'none');
-            document.getElementById(view === 'cashier' ? 'cashier-block' : 'senior-block').style.display = 'block';
-        }
-
-        function refreshAppView() {
-            const orders = JSON.parse(localStorage.getItem('rko_orders'));
-            const cash = localStorage.getItem('vault_cash');
-            const status = localStorage.getItem('working_day_status');
-
-            document.getElementById('cash-balance').innerText = cash;
-            document.getElementById('shift-status').innerText = status;
-
-            const tbody = document.getElementById('db-records');
-            tbody.innerHTML = '';
-            orders.forEach(ord => {
-                tbody.innerHTML += `<tr>
-                    <td>${ord.id}</td><td>${ord.account}</td><td>${ord.client}</td><td>${ord.amount} руб.</td><td>${ord.status}</td>
-                    <td>${ord.status === 'проведен' ? `<button onclick="alert('печать ордера \${ord.id}')">печать</button>` : '-'}</td>
-                </tr>`;
-            });
-
-            const queue = document.getElementById('verification-queue');
-            const pending = orders.filter(o => o.status === 'ожидает подтверждения');
-            queue.innerHTML = pending.length ? '' : '<p class="empty-text">очередь запросов пуста.</p>';
-            pending.forEach(ord => {
-                queue.innerHTML += `<div class="queue-item">
-                    ${ord.id}: ${ord.client} (${ord.amount} руб.)
-                    <button onclick="signOrder('${ord.id}', true)">утвердить</button>
-                    <button onclick="signOrder('${ord.id}', false)">отклонить</button>
-                </div>`;
-            });
-        }
-
-        function executeShiftOpening() {
-            if (confirm("открыть смену и разблокировать кассу?")) {
-                localStorage.setItem('working_day_status', 'открыта');
-                refreshAppView();
-            }
-        }
-
-        function processCashOut(event) {
-            event.preventDefault();
-
-            if (localStorage.getItem('working_day_status') === 'закрыта') {
-                alert("смена закрыта! откройте смену.");
-                return;
-            }
-
-            const client = document.getElementById('client-name').value;
-            const account = document.getElementById('account-num').value;
-            const amount = parseInt(document.getElementById('cash-amount').value);
-            const cash = parseInt(localStorage.getItem('vault_cash'));
-
-            if (amount > cash) {
-                alert("в кассе нет столько денег!");
-                saveOrder(account, client, amount, 'отклонено (нет средств)');
-            }
-            else if (amount > 50000) {
-                alert("сумма большая! отправлено старшему кассиру на утверждение.");
-                saveOrder(account, client, amount, 'ожидает подтверждения');
-            }
-            else {
-                localStorage.setItem('vault_cash', cash - amount);
-                saveOrder(account, client, amount, 'проведен');
-                alert("успешно проведено!");
-            }
-
-            document.getElementById('rko-form').reset();
-            refreshAppView();
-        }
-
-        function saveOrder(account, client, amount, status) {
-            const orders = JSON.parse(localStorage.getItem('rko_orders'));
-            orders.push({ id: "РКО-" + (orders.length + 1), account, client, amount, status });
-            localStorage.setItem('rko_orders', JSON.stringify(orders));
-        }
-
-        function signOrder(id, isOk) {
-            const orders = JSON.parse(localStorage.getItem('rko_orders'));
-            const cash = parseInt(localStorage.getItem('vault_cash'));
-            const ord = orders.find(o => o.id === id);
-
-            if (isOk) {
-                if (ord.amount > cash) {
-                    ord.status = 'отклонено (нет средств)';
-                    alert("в кассе нет столько денег!");
-                } else {
-                    ord.status = 'проведен';
-                    localStorage.setItem('vault_cash', cash - ord.amount);
-                    alert("операция подтверждена и проведена!");
+                if (!localStorage.getItem('vault_cash')) {
+                    localStorage.setItem('vault_cash', '500000');
+                    localStorage.setItem('rko_orders', '[]');
+                    localStorage.setItem('working_day_status', 'закрыта');
                 }
-            } else {
-                ord.status = 'отклонено старшим кассиром';
-                alert("операция отклонена.");
-            }
-            localStorage.setItem('rko_orders', JSON.stringify(orders));
-            refreshAppView();
-        }
 
-        function executeShiftClosing() {
-            if (confirm("закрыть смену и заблокировать кассу?")) {
-                localStorage.setItem('working_day_status', 'закрыта');
-                refreshAppView();
-            }
-        }
+                document.addEventListener("DOMContentLoaded", () => {
+                    refreshAppView();
+                    switchView();
+                });
+
+                function switchView() {
+                    const view = document.getElementById('role-view').value;
+                    document.querySelectorAll('.target-block').forEach(el => el.style.display = 'none');
+                    document.getElementById(view === 'cashier' ? 'cashier-block' : 'senior-block').style.display = 'block';
+                }
+
+                function refreshAppView() {
+                    const orders = JSON.parse(localStorage.getItem('rko_orders'));
+                    const cash = localStorage.getItem('vault_cash');
+                    const status = localStorage.getItem('working_day_status');
+
+                    document.getElementById('cash-balance').innerText = cash;
+                    document.getElementById('shift-status').innerText = status;
+
+                    const tbody = document.getElementById('db-records');
+                    tbody.innerHTML = '';
+                    orders.forEach(ord => {
+                        tbody.innerHTML += `<tr>
+                            <td>${ord.id}</td><td>${ord.account}</td><td>${ord.client}</td><td>${ord.amount} руб.</td><td>${ord.status}</td>
+                            <td>${ord.status === 'проведен' ? `<button onclick="alert('печать ордера \${ord.id}')">печать</button>` : '-'}</td>
+                        </tr>`;
+                    });
+
+                    const queue = document.getElementById('verification-queue');
+                    const pending = orders.filter(o => o.status === 'ожидает подтверждения');
+                    queue.innerHTML = pending.length ? '' : '<p class="empty-text">очередь запросов пуста.</p>';
+                    pending.forEach(ord => {
+                        queue.innerHTML += `<div class="queue-item">
+                            ${ord.id}: ${ord.client} (${ord.amount} руб.)
+                            <button onclick="signOrder('${ord.id}', true)">утвердить</button>
+                            <button onclick="signOrder('${ord.id}', false)">отклонить</button>
+                        </div>`;
+                    });
+                }
+
+                function executeShiftOpening() {
+                    if (confirm("открыть смену и разблокировать кассу?")) {
+                        localStorage.setItem('working_day_status', 'открыта');
+                        refreshAppView();
+                    }
+                }
+
+                function processCashOut(event) {
+                    event.preventDefault();
+
+                    if (localStorage.getItem('working_day_status') === 'закрыта') {
+                        alert("смена закрыта! откройте смену.");
+                        return;
+                    }
+
+                    const client = document.getElementById('client-name').value;
+                    const account = document.getElementById('account-num').value;
+                    const amount = parseInt(document.getElementById('cash-amount').value);
+                    const cash = parseInt(localStorage.getItem('vault_cash'));
+
+                    if (amount > cash) {
+                        alert("в кассе нет столько денег!");
+                        saveOrder(account, client, amount, 'отклонено (нет средств)');
+                    }
+                    else if (amount > 50000) {
+                        alert("сумма большая! отправлено старшему кассиру на утверждение.");
+                        saveOrder(account, client, amount, 'ожидает подтверждения');
+                    }
+                    else {
+                        localStorage.setItem('vault_cash', cash - amount);
+                        saveOrder(account, client, amount, 'проведен');
+                        alert("успешно проведено!");
+                    }
+
+                    document.getElementById('rko-form').reset();
+                    refreshAppView();
+                }
+
+                function saveOrder(account, client, amount, status) {
+                    const orders = JSON.parse(localStorage.getItem('rko_orders'));
+                    orders.push({ id: "РКО-" + (orders.length + 1), account, client, amount, status });
+                    localStorage.setItem('rko_orders', JSON.stringify(orders));
+                }
+
+                function signOrder(id, isOk) {
+                    const orders = JSON.parse(localStorage.getItem('rko_orders'));
+                    const cash = parseInt(localStorage.getItem('vault_cash'));
+                    const ord = orders.find(o => o.id === id);
+
+                    if (isOk) {
+                        if (ord.amount > cash) {
+                            ord.status = 'отклонено (нет средств)';
+                            alert("в кассе нет столько денег!");
+                        } else {
+                            ord.status = 'проведен';
+                            localStorage.setItem('vault_cash', cash - ord.amount);
+                            alert("операция подтверждена и проведена!");
+                        }
+                    } else {
+                        ord.status = 'отклонено старшим кассиром';
+                        alert("операция отклонена.");
+                    }
+                    localStorage.setItem('rko_orders', JSON.stringify(orders));
+                    refreshAppView();
+                }
+
+                function executeShiftClosing() {
+                    if (confirm("закрыть смену и заблокировать кассу?")) {
+                        localStorage.setItem('working_day_status', 'закрыта');
+                        refreshAppView();
+                    }
+                }
     </script>
 </body>
 </html>
